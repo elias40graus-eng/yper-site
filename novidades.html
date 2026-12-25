@@ -67,20 +67,49 @@
     }
 
     .feed-grid {
-      display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 340px));
       gap: 20px; padding-bottom: 64px;
     }
     .post-card {
       background: var(--card); border: 1px solid var(--border);
-      border-radius: 20px; overflow: hidden;
+      border-radius: 18px; overflow: hidden;
       display: flex; flex-direction: column;
-      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.32);
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.32);
+      transition: transform 0.16s ease, border-color 0.16s ease;
     }
+    .post-card:hover { transform: translateY(-2px); border-color: #3b82f6; }
     .media-box {
       position: relative; width: 100%; aspect-ratio: 16 / 9;
-      background: #0f172a; overflow: hidden;
+      background: #0f172a; overflow: hidden; cursor: pointer;
       display: flex; align-items: center; justify-content: center;
     }
+    .expand-pill {
+      position: absolute; bottom: 8px; right: 8px;
+      background: rgba(15, 23, 42, 0.82); color: #fff;
+      font-size: 11px; font-weight: 800; padding: 4px 9px;
+      border-radius: 999px; border: 1px solid rgba(255,255,255,0.22);
+      pointer-events: none;
+    }
+    .lightbox {
+      display: none; position: fixed; inset: 0; z-index: 999;
+      background: rgba(2, 6, 23, 0.92); align-items: center; justify-content: center;
+      padding: 20px;
+    }
+    .lightbox-inner {
+      max-width: 920px; width: 100%; background: #111c33;
+      border: 1px solid #334155; border-radius: 20px; padding: 16px;
+    }
+    .lightbox-top {
+      display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px;
+    }
+    .lightbox-close {
+      background: #dc2626; color: #fff; border: none; border-radius: 10px;
+      padding: 7px 14px; font-weight: 800; font-size: 13px; cursor: pointer;
+    }
+    .lightbox-media video, .lightbox-media iframe, .lightbox-media img {
+      width: 100%; max-height: 72vh; border-radius: 12px; border: 0; background: #000; display: block;
+    }
+    .lightbox-media iframe { aspect-ratio: 16 / 9; }
     .media-box iframe, .media-box video, .media-box img {
       width: 100%; height: 100%; border: 0; object-fit: cover; display: block;
     }
@@ -150,6 +179,17 @@
     <div class="container">© 2026 <strong>Yper Mobilidade Urbana</strong> • <a href="index.html" style="color:#38bdf8">Página Inicial</a> • <a href="privacidade.html" style="color:#38bdf8">Privacidade</a></div>
   </footer>
 
+  <div id="lightbox" class="lightbox">
+    <div class="lightbox-inner">
+      <div class="lightbox-top">
+        <strong id="lbTitle" style="font-size:16px;color:#fff"></strong>
+        <button class="lightbox-close" onclick="closeLightbox()">✕ Fechar</button>
+      </div>
+      <div id="lbMedia" class="lightbox-media"></div>
+      <p id="lbDesc" style="margin-top:10px;font-size:13px;color:#cbd5e1;white-space:pre-line"></p>
+    </div>
+  </div>
+
   <script>
     const SUPABASE_URL = "https://prulpjchazotusycarga.supabase.co/rest/v1";
     const API_KEY = "sb_publishable_m7Ks4NEZ9oX3jvR0GyOTWw_UFy2EL4y";
@@ -189,16 +229,40 @@
       return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
     }
 
-    function renderMedia(item) {
+    function openLightbox(idx) {
+      const list = activeCat === "ALL" ? allPosts : allPosts.filter(x => x.category === activeCat);
+      const item = list[idx];
+      if (!item) return;
+      document.getElementById("lbTitle").textContent = item.title || "";
+      document.getElementById("lbDesc").textContent = item.description || "";
+      const box = document.getElementById("lbMedia");
       if (item.youtube_id) {
-        return `<div class="media-box"><iframe src="https://www.youtube.com/embed/${encodeURIComponent(item.youtube_id)}" allowfullscreen loading="lazy"></iframe></div>`;
+        box.innerHTML = `<iframe src="https://www.youtube.com/embed/${encodeURIComponent(item.youtube_id)}?autoplay=1" allowfullscreen></iframe>`;
+      } else if (item.media_url && item.media_type === "video") {
+        box.innerHTML = `<video controls autoplay playsinline src="${escapeHtml(item.media_url)}"></video>`;
+      } else if (item.media_url) {
+        box.innerHTML = `<img src="${escapeHtml(item.media_url)}" alt="${escapeHtml(item.title)}" style="object-fit:contain" />`;
+      } else {
+        box.innerHTML = "";
+      }
+      document.getElementById("lightbox").style.display = "flex";
+    }
+
+    function closeLightbox() {
+      document.getElementById("lbMedia").innerHTML = "";
+      document.getElementById("lightbox").style.display = "none";
+    }
+
+    function renderMedia(item, idx) {
+      if (item.youtube_id) {
+        return `<div class="media-box" onclick="openLightbox(${idx})"><iframe src="https://www.youtube.com/embed/${encodeURIComponent(item.youtube_id)}" style="pointer-events:none" loading="lazy"></iframe><span class="expand-pill">▶ Assistir</span></div>`;
       }
       if (item.media_url && item.media_type === "video") {
-        return `<div class="media-box"><video controls playsinline preload="metadata" src="${escapeHtml(item.media_url)}"></video></div>`;
+        return `<div class="media-box" onclick="openLightbox(${idx})"><video muted playsinline preload="metadata" src="${escapeHtml(item.media_url)}"></video><span class="expand-pill">▶ Assistir vídeo</span></div>`;
       }
       if (item.media_url) {
         const fit = item.media_url === "logo-yper.png" ? "object-fit:contain;padding:24px;background:#ffffff" : "";
-        return `<div class="media-box"><img src="${escapeHtml(item.media_url)}" alt="${escapeHtml(item.title)}" style="${fit}" /></div>`;
+        return `<div class="media-box" onclick="openLightbox(${idx})"><img src="${escapeHtml(item.media_url)}" alt="${escapeHtml(item.title)}" style="${fit}" /><span class="expand-pill">🔍 Ampliar</span></div>`;
       }
       const icon = item.category === "PROMO" ? "🎁" : item.category === "VIDEO" ? "🎬" : "📢";
       return `<div class="media-box"><div class="media-placeholder"><div style="font-size:40px">${icon}</div><strong style="font-size:13px">Yper Oficial</strong></div></div>`;
@@ -216,14 +280,14 @@
         UPDATE: { cls: "tag-update", label: "📢 Atualização" },
         PROMO: { cls: "tag-promo", label: "🎁 Promoção" }
       };
-      grid.innerHTML = list.map(item => {
+      grid.innerHTML = list.map((item, idx) => {
         const t = tagMap[item.category] || tagMap.UPDATE;
         const dt = item.created_at
           ? new Date(item.created_at).toLocaleDateString("pt-BR", { day: "2-digit", month: "short", year: "numeric" })
           : "";
         return `
           <article class="post-card">
-            ${renderMedia(item)}
+            ${renderMedia(item, idx)}
             <div class="post-body">
               <div class="post-meta">
                 <span class="tag ${t.cls}">${t.label}</span>
