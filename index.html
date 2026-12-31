@@ -305,5 +305,160 @@
       </div>
     </div>
   </footer>
+
+  <!-- Modal automático para links do Supabase Auth (Redefinição de senha / Confirmação de e-mail) -->
+  <div id="yperAuthModal" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(2,6,23,0.88);backdrop-filter:blur(8px);align-items:center;justify-content:center;padding:20px;">
+    <div style="width:100%;max-width:420px;background:#0f172a;border:1px solid rgba(148,163,184,0.22);border-radius:20px;padding:26px;color:#f8fafc;box-shadow:0 24px 60px rgba(0,0,0,0.6);font-family:Inter,system-ui,-apple-system,sans-serif;">
+      <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px;">
+        <img src="assets/logo.png" alt="Yper" style="width:42px;height:42px;border-radius:10px;object-fit:cover;">
+        <div>
+          <div id="yperAuthTitle" style="font-size:18px;font-weight:800;color:#fff;">Redefinir senha • Yper</div>
+          <div id="yperAuthSub" style="font-size:12px;color:#93c5fd;">Segurança de conta</div>
+        </div>
+      </div>
+
+      <div id="yperAuthFormArea">
+        <p style="font-size:13px;color:#cbd5e1;line-height:1.5;margin:0 0 14px;">Digite sua nova senha abaixo (mínimo de 6 caracteres):</p>
+        <input id="yperNewPass" type="password" placeholder="Nova senha" autocomplete="new-password" style="width:100%;box-sizing:border-box;padding:12px 14px;border-radius:10px;border:1px solid #334155;background:#1e293b;color:#fff;font-size:14px;margin-bottom:10px;outline:none;">
+        <input id="yperConfirmPass" type="password" placeholder="Confirmar nova senha" autocomplete="new-password" style="width:100%;box-sizing:border-box;padding:12px 14px;border-radius:10px;border:1px solid #334155;background:#1e293b;color:#fff;font-size:14px;margin-bottom:12px;outline:none;">
+        <div id="yperAuthError" style="display:none;background:rgba(239,68,68,0.16);border:1px solid rgba(239,68,68,0.45);color:#fca5a5;padding:10px 12px;border-radius:10px;font-size:12px;margin-bottom:12px;"></div>
+        <button id="yperAuthSaveBtn" type="button" style="width:100%;padding:13px;border:none;border-radius:12px;background:#1d4ed8;color:#fff;font-size:14px;font-weight:700;cursor:pointer;">🔑 Salvar nova senha</button>
+      </div>
+
+      <div id="yperAuthResultArea" style="display:none;text-align:center;">
+        <div id="yperAuthResultIcon" style="font-size:40px;margin-bottom:8px;">✅</div>
+        <p id="yperAuthResultMsg" style="font-size:14px;color:#e2e8f0;line-height:1.55;margin:0 0 18px;"></p>
+        <button id="yperAuthCloseBtn" type="button" style="width:100%;padding:12px;border:none;border-radius:12px;background:#16a34a;color:#fff;font-size:14px;font-weight:700;cursor:pointer;">Fechar e ir para o site</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const SUPABASE_URL = 'https://prulpjchazotusycarga.supabase.co';
+      const SUPABASE_ANON = 'sb_publishable_m7Ks4NEZ9oX3jvR0GyOTWw_UFy2EL4y';
+
+      const hashRaw = (window.location.hash || '').replace(/^#/, '');
+      const queryRaw = (window.location.search || '').replace(/^\?/, '');
+      const params = new URLSearchParams(hashRaw || queryRaw);
+
+      const accessToken = params.get('access_token');
+      const authType = (params.get('type') || '').toLowerCase();
+      const errCode = params.get('error') || params.get('error_code');
+      const errDesc = params.get('error_description') || '';
+
+      if (!accessToken && !errCode) return;
+
+      const modal = document.getElementById('yperAuthModal');
+      const titleEl = document.getElementById('yperAuthTitle');
+      const subEl = document.getElementById('yperAuthSub');
+      const formArea = document.getElementById('yperAuthFormArea');
+      const resultArea = document.getElementById('yperAuthResultArea');
+      const resultIcon = document.getElementById('yperAuthResultIcon');
+      const resultMsg = document.getElementById('yperAuthResultMsg');
+      const errEl = document.getElementById('yperAuthError');
+      const passInput = document.getElementById('yperNewPass');
+      const confirmInput = document.getElementById('yperConfirmPass');
+      const saveBtn = document.getElementById('yperAuthSaveBtn');
+      const closeBtn = document.getElementById('yperAuthCloseBtn');
+
+      function showResult(icon, title, sub, message, btnColor) {
+        titleEl.textContent = title;
+        subEl.textContent = sub;
+        formArea.style.display = 'none';
+        resultArea.style.display = 'block';
+        resultIcon.textContent = icon;
+        resultMsg.textContent = message;
+        closeBtn.style.background = btnColor || '#16a34a';
+        modal.style.display = 'flex';
+        try { window.history.replaceState(null, '', window.location.pathname); } catch (_) {}
+      }
+
+      closeBtn.addEventListener('click', function () {
+        modal.style.display = 'none';
+      });
+
+      if (errCode) {
+        const msg = errDesc.toLowerCase().includes('expired')
+          ? 'Este link expirou ou já foi utilizado. Volte ao aplicativo Yper e solicite um novo link.'
+          : 'Não foi possível validar este link. Solicite um novo envio no aplicativo Yper.';
+        showResult('⚠️', 'Link inválido ou expirado', 'Yper Mobilidade', msg, '#1d4ed8');
+        return;
+      }
+
+      if (authType === 'recovery') {
+        titleEl.textContent = 'Criar nova senha • Yper';
+        subEl.textContent = 'Redefinição segura de acesso';
+        formArea.style.display = 'block';
+        resultArea.style.display = 'none';
+        modal.style.display = 'flex';
+
+        saveBtn.addEventListener('click', async function () {
+          errEl.style.display = 'none';
+          const p1 = (passInput.value || '').trim();
+          const p2 = (confirmInput.value || '').trim();
+          if (p1.length < 6) {
+            errEl.textContent = 'A nova senha deve ter pelo menos 6 caracteres.';
+            errEl.style.display = 'block';
+            return;
+          }
+          if (p1 !== p2) {
+            errEl.textContent = 'As senhas digitadas não coincidem.';
+            errEl.style.display = 'block';
+            return;
+          }
+          saveBtn.disabled = true;
+          saveBtn.textContent = 'Salvando...';
+          try {
+            const resp = await fetch(SUPABASE_URL + '/auth/v1/user', {
+              method: 'PUT',
+              headers: {
+                'Content-Type': 'application/json',
+                'apikey': SUPABASE_ANON,
+                'Authorization': 'Bearer ' + accessToken
+              },
+              body: JSON.stringify({ password: p1 })
+            });
+            const data = await resp.json().catch(() => ({}));
+            if (!resp.ok) {
+              const rawErr = (data.msg || data.error_description || data.message || '').toLowerCase();
+              errEl.textContent = rawErr.includes('different from the old')
+                ? 'Escolha uma senha diferente da senha anterior.'
+                : (rawErr.includes('expired') || resp.status === 401
+                  ? 'Este link expirou. Solicite uma nova redefinição no aplicativo.'
+                  : 'Não foi possível atualizar a senha. Tente novamente.');
+              errEl.style.display = 'block';
+              saveBtn.disabled = false;
+              saveBtn.textContent = '🔑 Salvar nova senha';
+              return;
+            }
+            showResult(
+              '✅',
+              'Senha redefinida!',
+              'Tudo pronto',
+              'Sua nova senha foi salva com sucesso. Você já pode voltar ao aplicativo Yper (ou Painel) e entrar normalmente.',
+              '#16a34a'
+            );
+          } catch (_) {
+            errEl.textContent = 'Erro de conexão. Verifique sua internet e tente novamente.';
+            errEl.style.display = 'block';
+            saveBtn.disabled = false;
+            saveBtn.textContent = '🔑 Salvar nova senha';
+          }
+        });
+        return;
+      }
+
+      if (authType === 'signup' || authType === 'email_change' || authType === 'magiclink') {
+        showResult(
+          '✅',
+          'E-mail confirmado!',
+          'Conta verificada com sucesso',
+          'Seu endereço de e-mail foi confirmado com sucesso. Você já pode voltar ao aplicativo Yper para continuar seu acesso.',
+          '#16a34a'
+        );
+      }
+    })();
+  </script>
 </body>
 </html>
